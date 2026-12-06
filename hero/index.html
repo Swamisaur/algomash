@@ -1,0 +1,442 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Algomash · Terrain</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Geist:wght@400;500;600&family=Geist+Mono:wght@400;500&family=Instrument+Serif:ital@0;1&display=swap">
+<style>
+/* VOICE   clinical, calm, a little magical. One person's metabolism as a landscape.
+   IDEA    D · Terrain, now in real depth: past days recede behind a glass "now" plane,
+           tomorrow's possible evenings fan out of a single point on the other side.
+   PICTURE perspective canvas, hand-rolled projection (no WebGL, no library): ~5k points a frame.
+   COLOUR  paper #F5F3EE, ink #0D0D0C measured, orange #FF5B1F forecast only, never text.
+   TYPE    Instrument Serif display, Geist UI, Geist Mono data. LAYOUT copy+readout / plot / dock. */
+:root{--paper:#F5F3EE;--ink:#0D0D0C;--ink2:#3E4146;--mute:#5F6267;--line:rgba(13,13,12,.14);--or:#FF5B1F;--m:clamp(16px,3.9vw,72px);color-scheme:light}
+*{box-sizing:border-box;min-width:0}
+html,body{margin:0;background:var(--paper);color:var(--ink);font:16px/1.5 'Geist',system-ui,sans-serif;-webkit-font-smoothing:antialiased;overflow-x:clip}
+.mono{font-family:'Geist Mono',ui-monospace,Menlo,monospace;font-size:11px;line-height:1.45;letter-spacing:.08em;text-transform:uppercase}
+.sr{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0);white-space:nowrap}
+.top{position:absolute;inset:0 0 auto;z-index:4;display:flex;align-items:center;justify-content:space-between;height:68px;padding:0 var(--m);border-bottom:1px solid var(--line)}
+.brand{display:flex;align-items:center;gap:10px;font-weight:500;font-size:17px;letter-spacing:-.01em;color:var(--ink);text-decoration:none}
+.top .mono{color:var(--mute)}
+.hero{position:relative;height:max(100svh,780px);overflow:hidden}
+#cv{position:absolute;inset:0;width:100%;height:100%;display:block;touch-action:pan-y}
+.lay{position:relative;z-index:2;height:100%;display:grid;pointer-events:none;grid-template-columns:minmax(0,1fr) auto;grid-template-rows:auto minmax(0,1fr) auto;
+ grid-template-areas:"copy read" "plot plot" "dock dock";column-gap:48px;padding:calc(68px + clamp(24px,4vh,52px)) var(--m) clamp(16px,2.4vh,28px)}
+.copy{grid-area:copy}.read{grid-area:read}.plot{grid-area:plot;position:relative}.dock{grid-area:dock}
+.copy,.read,.dock,.card{pointer-events:auto}
+h1{font:400 clamp(42px,4.9vw,96px)/.94 'Instrument Serif',Georgia,serif;letter-spacing:-.022em;margin:0;max-width:11em;text-wrap:balance}
+.lead{margin:14px 0 0;max-width:36em;font-size:clamp(15px,1.05vw,18px);color:var(--ink2);text-wrap:pretty}
+.cta{display:flex;gap:10px 22px;align-items:center;margin-top:18px;flex-wrap:wrap}
+.btn{display:inline-flex;align-items:center;gap:10px;min-height:44px;padding:0 18px;border-radius:2px;background:var(--ink);color:var(--paper);text-decoration:none;font-weight:500;font-size:15px}
+.lnk{color:var(--ink);text-decoration:none;font-weight:500;font-size:15px;padding:10px 0;border-bottom:1px solid rgba(13,13,12,.35)}
+.btn:focus-visible,.lnk:focus-visible,.chip:focus-visible,#time:focus-visible{outline:2px solid var(--ink);outline-offset:3px}
+/* readout */
+.read{align-self:start;width:clamp(250px,20vw,420px);border-top:1px solid var(--ink);padding-top:12px;margin-top:6px}
+.read .hd{display:flex;justify-content:space-between;color:var(--ink)}
+.big{display:flex;align-items:flex-end;gap:12px;margin:12px 0 8px}
+.big b{font:400 clamp(46px,3.6vw,84px)/.8 'Instrument Serif',serif;letter-spacing:-.02em;font-variant-numeric:tabular-nums}
+.big span{color:var(--mute)}
+.read dl{display:grid;grid-template-columns:auto 1fr;gap:3px 14px;margin:10px 0 0;font-size:14px}
+.read dt{color:var(--mute)}.read dd{margin:0;text-align:right;font-variant-numeric:tabular-nums;white-space:nowrap}
+.read dd em{display:block;font-style:normal;color:var(--mute);font-size:12px}
+/* info card: follows whatever you hover */
+.card{position:absolute;left:0;top:6px;width:258px;padding:10px 12px 12px;background:rgba(245,243,238,.82);backdrop-filter:blur(8px);-webkit-backdrop-filter:blur(8px);border-top:1px solid var(--ink);box-shadow:0 18px 40px -30px rgba(13,13,12,.5);transition:opacity .25s}
+.card .t{display:flex;justify-content:space-between;gap:10px}
+.card .t b{font-weight:500}
+.card .st{display:flex;gap:18px;margin:8px 0 6px}
+.card .st div{display:grid}
+.card .st strong{font:400 30px/.95 'Instrument Serif',serif;font-variant-numeric:tabular-nums}
+.card ul{list-style:none;margin:6px 0 0;padding:6px 0 0;border-top:1px solid var(--line);display:grid;gap:3px;font-size:13px;color:var(--ink2)}
+.card li{display:flex;align-items:center;gap:8px}
+.card li svg{flex:none}
+.card li span:last-child{margin-left:auto;font-variant-numeric:tabular-nums;color:var(--mute)}
+.card.sw{opacity:.35}
+/* dock: minimal, always there */
+.dock{justify-self:center;display:flex;align-items:center;gap:6px;padding:5px;border-radius:999px;background:rgba(255,255,255,.55);border:1px solid var(--line);backdrop-filter:blur(10px);-webkit-backdrop-filter:blur(10px);box-shadow:0 20px 40px -30px rgba(13,13,12,.45);opacity:.86;transition:opacity .3s}
+.dock:hover,.dock:focus-within{opacity:1}
+.foods{display:flex;gap:2px}
+.chip{all:unset;box-sizing:border-box;cursor:pointer;display:inline-flex;align-items:center;gap:0;height:40px;min-width:40px;padding:0 11px;border-radius:999px;color:var(--ink2);transition:background .3s,color .3s,gap .3s}
+.chip svg{flex:none}
+.chip .l{max-width:0;overflow:hidden;white-space:nowrap;font-size:14px;font-weight:500;transition:max-width .45s cubic-bezier(.22,1,.36,1)}
+.chip:hover{background:rgba(13,13,12,.06);color:var(--ink)}
+.chip[aria-checked=true]{background:var(--ink);color:var(--paper);gap:8px}
+.chip[aria-checked=true] .l{max-width:10em}
+.sep{width:1px;height:24px;background:var(--line);margin:0 6px}
+.tm{display:flex;align-items:center;gap:10px;padding:0 14px 0 4px}
+.tm label{color:var(--mute);white-space:nowrap}
+.tm output{font:500 14px 'Geist Mono',monospace;min-width:3.2em;font-variant-numeric:tabular-nums}
+#time{-webkit-appearance:none;appearance:none;width:clamp(120px,12vw,200px);height:28px;margin:0;background:transparent;cursor:ew-resize}
+#time::-webkit-slider-runnable-track{height:1px;background:rgba(13,13,12,.45)}
+#time::-moz-range-track{height:1px;background:rgba(13,13,12,.45)}
+#time::-webkit-slider-thumb{-webkit-appearance:none;width:16px;height:16px;margin-top:-8px;border-radius:50%;background:var(--paper);border:1.5px solid var(--or);box-shadow:inset 0 0 0 3px var(--paper),inset 0 0 0 8px var(--or)}
+#time::-moz-range-thumb{width:14px;height:14px;border-radius:50%;background:var(--or);border:3px solid var(--paper);box-shadow:0 0 0 1.5px var(--or)}
+@media (max-width:1100px){
+ .lay{grid-template-columns:1fr;grid-template-rows:auto auto minmax(0,1fr) auto;grid-template-areas:"copy" "read" "plot" "dock"}
+ .read{width:auto;max-width:560px;display:grid;grid-template-columns:auto 1fr;column-gap:28px;margin-top:20px}
+ .read .hd{grid-column:1/-1}.read dl{margin:12px 0 0}
+}
+@media (max-width:760px){
+ .top{height:56px}
+ .hero{height:auto;min-height:100svh}
+ .lay{height:auto;grid-template-rows:auto 280px auto auto;grid-template-areas:"copy" "plot" "read" "dock";padding:76px 16px 20px}
+ h1{font-size:38px}.lead{font-size:15px}.cta{display:none}
+ .plot{margin:0 -16px}
+ .card{left:auto;right:12px;top:0;width:200px;padding:8px 10px;opacity:0;pointer-events:none}.card.on{opacity:1}.card ul,.card .t span{display:none}.card .st strong{font-size:24px}
+ .read{grid-template-columns:1fr;margin-top:4px}.big b{font-size:44px}
+ .dock{justify-self:stretch;flex-wrap:wrap;border-radius:22px;margin-top:16px;justify-content:center}
+ .sep{display:none}.tm{width:100%;justify-content:center;padding:0 8px 4px}#time{flex:1}
+}
+@media (prefers-reduced-motion:reduce){*{transition:none!important}}
+.about{max-width:1100px;margin:0 auto;padding:64px var(--m) 88px;border-top:1px solid var(--line);color:var(--ink2);font-size:15px}
+</style>
+</head>
+<body>
+<header class="top">
+ <a class="brand" href="#" aria-label="Algomash home"><svg width="28" height="14" viewBox="0 0 28 14" aria-hidden="true"><path d="M1 10c3 0 4-6 7-6s4 7 7.5 7S19 2 22 2s3.5 5 5 5" fill="none" stroke="#0D0D0C" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/></svg><span>algomash</span></a>
+ <span class="mono">Illustrative data · one person</span>
+</header>
+<section class="hero" id="hero">
+ <canvas id="cv" role="img" aria-describedby="desc"></canvas>
+ <p class="sr" id="desc">A three-dimensional landscape of one person's glucose. On the left, ten days stand one behind another, each drawn from 03:00 to now, 13:30, with meals, walks, sleep, face scans and lab draws marked on them. Today is the darkest ridge in front. A translucent vertical plane marks now. On the right, the model's forecast for the rest of today fans out from the current reading into 36 possible evenings spread in depth, with the most likely path drawn in orange and an 80% band. Controls below choose tonight's dinner and when you eat it; the readout updates the forecast peak, time in range and the chance of going above 180 mg/dL.</p>
+ <div class="lay">
+  <div class="copy">
+   <h1>The foundation model for <em>human metabolism.</em></h1>
+   <p class="lead">Every day leaves a ridge. Algomash reads the ones behind you, from meals, sleep, walks, face scans and labs, and forecasts tonight as a range of futures rather than one guess.</p>
+   <div class="cta">
+    <a class="btn" href="#">Request model access <svg width="14" height="10" viewBox="0 0 14 10" aria-hidden="true"><path d="M0 5h12.5M8.5 1 12.5 5 8.5 9" fill="none" stroke="currentColor" stroke-width="1.25"/></svg></a>
+    <a class="lnk" href="#">Read the research</a>
+   </div>
+  </div>
+  <aside class="read" aria-label="Tonight's forecast">
+   <div class="hd mono"><span>Tonight · forecast</span><span id="rdFood"></span></div>
+   <div class="big"><b id="tir">–</b><span class="mono">of tonight<br>in 70–140 mg/dL</span></div>
+   <dl>
+    <dt>Peak</dt><dd id="pk">–</dd>
+    <dt>Above 180</dt><dd id="hi">–</dd>
+    <dt>Back under 140</dt><dd id="back">–</dd>
+   </dl>
+   <p class="sr" id="live" aria-live="polite"></p>
+  </aside>
+  <div class="plot" id="plot">
+   <div class="card" id="card" aria-live="polite"></div>
+  </div>
+  <div class="dock" role="group" aria-label="Try tonight's dinner">
+   <div class="foods" id="foods" role="radiogroup" aria-label="Dinner"></div>
+   <span class="sep" aria-hidden="true"></span>
+   <div class="tm"><label class="mono" for="time">Eat at</label><input type="range" id="time" min="960" max="1350" step="15" value="1170"><output id="tOut" for="time">19:30</output></div>
+  </div>
+ </div>
+</section>
+<section class="about"><p>Prototype D · Terrain, 3D pass. Data is synthetic and illustrative: meal responses are modelled per food type (rise, peak time, tail and dip), and uncertainty grows with the forecast horizon.</p></section>
+
+<script>
+{
+/* ============ engine ============ hours from Thu 26 Nov 00:00; now = 13:30 */
+const reduce = matchMedia('(prefers-reduced-motion: reduce)').matches;
+const sm = (a,b,x) => { const u = Math.min(1, Math.max(0, (x-a)/(b-a))); return u*u*(3-2*u); };
+const mix = (a,b,w) => a + (b-a)*w, ez = x => 1 - Math.pow(1 - Math.min(1, Math.max(0, x)), 3);
+let seed = 7; const rnd = () => (seed = seed*16807 % 2147483647)/2147483647;
+const gs = () => { let u = 0; for (let i = 0; i < 4; i++) u += rnd(); return (u - 2)*1.22; };
+const NOW = 13.5, HS = 3, R = 9, DT = 1/12, G0 = 58, DOW = ['Sun','Mon','Tue','Wed','Thu','Fri','Sat'];
+const hourOf = t => ((t % 24) + 24) % 24, hm = h => { h = hourOf(h); const m = Math.round(h*60); return String(Math.floor(m/60)%24).padStart(2,'0') + ':' + String(m%60).padStart(2,'0'); };
+const dayName = d => d === 0 ? 'Today' : d === -1 ? 'Yesterday' : DOW[((4 + d) % 7 + 7) % 7] + ' ' + (26 + d);
+const I = p => `<svg width="18" height="18" viewBox="0 0 16 16" aria-hidden="true"><g fill="none" stroke="currentColor" stroke-width="1.3" stroke-linecap="round" stroke-linejoin="round">${p}</g></svg>`;
+/* food responses: A mg/dL rise, tp h to peak, k shape, A2/t2 late fat hump, dip reactive undershoot */
+const FOODS = {
+ usual:{n:'Usual', A:52, tp:.85, k:2.2, dip:.06, i:'<circle cx="8" cy="8" r="6.2"/><circle cx="8" cy="8" r="3.2"/>'},
+ rice: {n:'Rice bowl', A:70, tp:.72, k:2.4, dip:.12, i:'<path d="M1.8 8h12.4a6.2 6.2 0 0 1-12.4 0Z"/><path d="M5 5.6v.01M8 4.6v.01M11 5.6v.01" stroke-width="2"/>'},
+ pasta:{n:'Pasta', A:48, tp:1.05, k:1.8, A2:9, t2:2.5, dip:.04, i:'<path d="M2 9h12a6 6 0 0 1-12 0Z"/><path d="M5 7c0-2 2-1 2-3s2-1 2-3M9 7c0-1.6 2-1 2-2.6"/>'},
+ pizza:{n:'Pizza', A:36, tp:.95, k:2, A2:30, t2:3, i:'<path d="M2.5 2.5 14 6 6 14Z"/><path d="M2.5 2.5c3.5.4 8 2 11.5 3.5"/><path d="M7 7v.01M9.5 9v.01" stroke-width="2"/>'},
+ salad:{n:'Salad + protein', A:16, tp:.8, k:2, i:'<path d="M2.5 13.5C2.5 7 6.5 2.5 13.5 2.5c0 7-4.5 11-11 11Z"/><path d="M2.5 13.5 9 7"/>'},
+ sweet:{n:'Dessert', A:80, tp:.5, k:2.6, dip:.28, i:'<path d="M3.5 8h9l-1.6 6H5.1Z"/><path d="M3.5 8a4.5 4.5 0 0 1 9 0M8 3.5V2"/>'}};
+const BF = {A:40, tp:.75, k:2.2, dip:.05}, LU = {A:46, tp:.85, k:2.1}, SN = {A:20, tp:.6, k:2.4};
+const kern = (tau, f) => { if (tau <= 0 || tau > 8) return 0; const u = tau/f.tp; let g = f.A*Math.pow(u, f.k)*Math.exp(f.k*(1 - u));
+ if (f.A2) g += f.A2*Math.exp(-(((tau - f.t2)/.95)**2))*sm(0, .8, tau);
+ if (f.dip) g -= f.dip*f.A*Math.exp(-(((tau - (2.4*f.tp + .7))/.6)**2)); return g; };
+const base = h => 92 + 11*Math.exp(-(((h - 6.4)/1.2)**2)) - 6*Math.exp(-(((h - 3)/1.5)**2));
+const EV = [], DAY = {}, PAST_D = ['usual','rice','pasta','pizza','usual','salad','rice','usual','pasta','pizza','usual'];
+for (let d = -R - 1; d <= 0; d++) {
+ const we = [0, 6].includes(((4 + d) % 7 + 7) % 7), o = {d, meals:[], walks:[], labs:[]};
+ const add = (n, f, h, s) => { if (d === 0 && h > NOW - .3) return null; const e = {n, f, t:d*24 + h, s, k:1}; EV.push(e); o.meals.push(e); return e; };
+ add('Breakfast', BF, 7.4 + (we ? 1.2 : 0) + gs()*.3, 1 + gs()*.15);
+ add('Lunch', LU, d === 0 ? 12.2 : 12.6 + gs()*.3, 1 + gs()*.15);
+ if (d < 0 && rnd() < .45) add('Snack', SN, 16.1 + gs()*.5, 1);
+ if (d < 0) { const fk = PAST_D[-d], e = add('Dinner', FOODS[fk], 19.4 + gs()*.5, 1 + gs()*.12); e.fk = fk; if (rnd() < .4) { e.k = .72; o.walks.push(e.t + .4); } }
+ o.sleep = {a:(d - 1)*24 + 23 + gs()*.3 + (we ? .6 : 0), b:d*24 + 6.6 + (we ? 1.2 : 0) + gs()*.2};
+ o.scan = d*24 + 7.1 + (we ? 1.2 : 0) + gs()*.15;
+ DAY[d] = o;
+}
+DAY[-6].labs.push({t:-6*24 + 10.4, n:'Lipid panel'}); DAY[-2].labs.push({t:-2*24 + 10.1, n:'HbA1c'});
+const gModel = (t, evs) => { let g = base(hourOf(t)); for (const e of evs) { const tau = t - e.t; if (tau > 0 && tau < 8) g += kern(tau, e.f)*e.s*e.k; } return g; };
+const T0 = (-R - 1)*24, hist = new Float32Array(Math.round((NOW - T0)/DT) + 1); { let n1 = 0, n2 = 0;
+ for (let i = 0; i < hist.length; i++) { const t = T0 + i*DT; n1 = .93*n1 + gs()*1.4; n2 = .995*n2 + gs()*.3; hist[i] = gModel(t, EV) + n1 + 2*n2; } }
+const gH = t => hist[Math.max(0, Math.min(hist.length - 1, Math.round((t - T0)/DT)))];
+const gNow = gH(NOW), recent = EV.filter(e => e.t > NOW - 8), off0 = gNow - gModel(NOW, recent);
+for (let d = -R; d <= 0; d++) { const o = DAY[d], end = d === 0 ? NOW : 24; let n = 0, ok = 0, pk = 0, pt = 0;
+ for (let h = 0; h <= end; h += DT) { const g = gH(d*24 + h); n++; if (g >= 70 && g <= 140) ok++; if (g > pk) { pk = g; pt = h; } } o.tir = ok/n; o.pk = pk; o.pt = pt; }
+
+/* forecast: 36 sampled evenings with persistent identities, so a change morphs instead of reshuffling */
+const K = 36, FN = Math.round((24 - NOW)/DT) + 1, FT = Float32Array.from({length:FN}, (_, i) => NOW + i*DT);
+const SMP = [...Array(K)].map(() => { const dr = new Float32Array(FN); let rw = 0, ar = 0;
+ for (let i = 1; i < FN; i++) { rw += gs()*.32; ar = .96*ar + gs()*.55; dr[i] = rw + ar; }
+ return {a:Math.exp(gs()*.2), sens:Math.exp(gs()*.12), jt:gs()*.2, sn: rnd() < .4 ? {t:15.9 + gs()*.5, s:.8 + .5*rnd()} : null, dr}; });
+const ORD = SMP.map((s, k) => k).sort((a, b) => SMP[a].a*SMP[a].sens - SMP[b].a*SMP[b].sens);
+const ZR = new Float32Array(K); ORD.forEach((k, j) => ZR[k] = j/(K - 1)*2 - 1);        // rank → depth, -1 back .. +1 front
+const SP = FT.map(t => 1 - Math.exp(-(t - NOW)/2.4));                                   // depth grows from a point at now
+const BASEC = FN && FT.map(t => gModel(t, recent) + off0*Math.exp(-(t - NOW)/1.2));
+function forecast(fk, mt){
+ const f = FOODS[fk], paths = SMP.map(s => { const p = new Float32Array(FN);
+  for (let i = 0; i < FN; i++) { const t = FT[i]; p[i] = BASEC[i] + (s.sn ? kern(t - s.sn.t, SN)*s.sn.s : 0) + kern(t - mt - s.jt, f)*s.a*s.sens + s.dr[i]; } return p; });
+ const med = new Float32Array(FN), lo = new Float32Array(FN), hi = new Float32Array(FN), c = new Float32Array(K); let inR = 0;
+ for (let i = 0; i < FN; i++) { for (let k = 0; k < K; k++) { c[k] = paths[k][i]; if (FT[i] >= 17 && c[k] >= 70 && c[k] <= 140) inR++; } c.sort(); lo[i] = c[3]; hi[i] = c[K - 4]; med[i] = (c[17] + c[18])/2; }
+ let pi = FT.findIndex(t => t > mt - .2); if (pi < 0) pi = FN - 1; for (let i = pi; i < FN; i++) if (med[i] > med[pi]) pi = i;
+ let back = null; if (med[pi] > 140) for (let i = pi; i < FN; i++) if (med[i] < 140) { back = FT[i]; break; }
+ const over = paths.filter(p => p.some(v => v > 180)).length;
+ const n17 = FT.filter(t => t >= 17).length;
+ return {paths, med, lo, hi, pk:med[pi], pt:FT[pi], back, over, tir:inR/(K*n17)};
+}
+
+/* ============ scene ============ */
+const hero = document.getElementById('hero'), cv = document.getElementById('cv'), ctx = cv.getContext('2d'), plotEl = document.getElementById('plot'), cardEl = document.getElementById('card');
+const INK = '13,13,12', OR = '255,91,31', PAP = '#F5F3EE', MUTE = 'rgb(95,98,103)';
+const XS = 1, YS = .034, DZ = 1.05, ZS = 3.1, SHEAR = -.22;
+let W = 0, H = 0, dpr = 1, mobile = false, fit = {ox:0, oy:0, s:1}, C = null, ROWS = R;
+const Y = g => Math.max(0, g - G0)*YS, Zr = r => -r*DZ, Xr = (h, r) => (h - NOW)*XS + SHEAR*r;
+function setCam(yaw, pitch, dist, tz){
+ const cp = Math.cos(pitch), tg = [0, 1.7, tz], px = Math.sin(yaw)*cp*dist, py = tg[1] + Math.sin(pitch)*dist, pz = tz + Math.cos(yaw)*cp*dist;
+ let fx = -px, fy = tg[1] - py, fz = tz - pz; const fl = Math.hypot(fx, fy, fz); fx /= fl; fy /= fl; fz /= fl;
+ const rl = Math.hypot(fz, fx), rx = -fz/rl, rz = fx/rl;
+ C = {px, py, pz, fx, fy, fz, rx, rz, ux:-rz*fy, uy:rz*fx - rx*fz, uz:rx*fy};
+}
+const q = [0, 0];
+function P(x, y, z, o = q){ const dx = x - C.px, dy = y - C.py, dz = z - C.pz, d = dx*C.fx + dy*C.fy + dz*C.fz;
+ o[0] = fit.ox + fit.s*(dx*C.rx + dz*C.rz)/d; o[1] = fit.oy - fit.s*(dx*C.ux + dy*C.uy + dz*C.uz)/d; return o; }
+const CAM0 = {yaw:.4, pitch:.36, dist:40, tz:-3.2};
+/* rows: today r = 0 in front, older behind. World points precomputed once */
+const ROW = [...Array(R + 1)].map((_, r) => { const d = -r, hs = [], gv = [];
+ for (let h = HS; h <= NOW + 1e-6; h += DT) { hs.push(h); gv.push(gH(d*24 + h)); }
+ return {d, h:Float32Array.from(hs), g:Float32Array.from(gv), s:new Float32Array(hs.length*2)}; });
+const FS = [...Array(K)].map(() => new Float32Array(FN*2)), MS = new Float32Array(FN*2);
+function layout(){
+ W = cv.clientWidth; H = cv.clientHeight; dpr = Math.min(devicePixelRatio || 1, 2);
+ cv.width = Math.round(W*dpr); cv.height = Math.round(H*dpr);
+ mobile = W < 760; ROWS = mobile ? 6 : R;
+ const hr = hero.getBoundingClientRect(), pr = plotEl.getBoundingClientRect();
+ const L = pr.left - hr.left + (mobile ? 54 : 330), T = pr.top - hr.top + (mobile ? 12 : 8), Rt = pr.right - hr.left - (mobile ? 10 : 30), B = pr.bottom - hr.top - 28;
+ setCam(CAM0.yaw, CAM0.pitch, CAM0.dist, CAM0.tz); fit = {ox:0, oy:0, s:1};
+ let x0 = 1e9, x1 = -1e9, y0 = 1e9, y1 = -1e9; const acc = () => { x0 = Math.min(x0, q[0]); x1 = Math.max(x1, q[0]); y0 = Math.min(y0, q[1]); y1 = Math.max(y1, q[1]); };
+ for (const r of [0, ROWS]) for (const h of [HS, NOW]) { P(Xr(h, r), 0, Zr(r)); acc(); P(Xr(h, r), Y(175), Zr(r)); acc(); }
+ for (const z of [-ZS, ZS]) for (const yy of [0, Y(215)]) { P(Xr(24, 0), yy, z); acc(); }
+ const s = Math.min((Rt - L)/(x1 - x0), (B - T)/(y1 - y0));
+ fit = {s, ox: L - s*x0 + ((Rt - L) - s*(x1 - x0))/2, oy: B - s*y1};
+ cardBox = null;
+}
+
+/* ============ state ============ */
+let food = 'usual', mtime = 19.5, F = null, Fv = null, Fprev = null, morph = 1, morphT = 0, hov = null, hovKey = '';
+const USUAL = forecast('usual', 19.5);
+const cloneF = f => ({paths:f.paths.map(p => p.slice()), med:f.med.slice(), lo:f.lo.slice(), hi:f.hi.slice()});
+function setForecast(){ const n = forecast(food, mtime); Fprev = Fv ? cloneF(Fv) : cloneF(n); F = n; morph = 0; morphT = performance.now(); if (!Fv) Fv = cloneF(n); readout(); }
+function stepMorph(now){
+ if (morph >= 1) return false; morph = reduce ? 1 : Math.min(1, (now - morphT)/900);
+ for (let i = 0; i < FN; i++) { const w = ez((morph*1.6 - i/FN*.6)); // sweeps from now outward
+  for (let k = 0; k < K; k++) Fv.paths[k][i] = mix(Fprev.paths[k][i], F.paths[k][i], w);
+  Fv.med[i] = mix(Fprev.med[i], F.med[i], w); Fv.lo[i] = mix(Fprev.lo[i], F.lo[i], w); Fv.hi[i] = mix(Fprev.hi[i], F.hi[i], w); }
+ return true;
+}
+
+/* ============ draw ============ */
+const mono = (sz, w) => `${w || 400} ${sz}px "Geist Mono", ui-monospace, Menlo, monospace`;
+let placed = [];
+function txt(s, x, y, o = {}){ ctx.font = mono(o.sz || 11, o.w); ctx.letterSpacing = '0.07em'; const w = ctx.measureText(s).width, x0 = o.al === 'right' ? x - w : o.al === 'center' ? x - w/2 : x;
+ const R_ = [x0 - 4, y - 8, x0 + w + 4, y + 8]; if (placed.some(p => R_[0] < p[2] && R_[2] > p[0] && R_[1] < p[3] && R_[3] > p[1])) return false; placed.push(R_);
+ ctx.globalAlpha = o.a ?? 1; ctx.fillStyle = o.c || `rgb(${INK})`; ctx.textBaseline = 'middle'; ctx.textAlign = 'left'; ctx.fillText(s, x0, y); ctx.globalAlpha = 1; return true; }
+function line(a){ ctx.beginPath(); ctx.moveTo(a[0], a[1]); for (let i = 2; i < a.length; i += 2) ctx.lineTo(a[i], a[i + 1]); }
+function lineN(a, n){ ctx.beginPath(); ctx.moveTo(a[0], a[1]); for (let i = 2; i < n*2; i += 2) ctx.lineTo(a[i], a[i + 1]); }
+const mark = {
+ meal:(x, y, a, s = 1) => { ctx.beginPath(); ctx.arc(x, y, 3.2*s, 0, 7); ctx.fillStyle = `rgba(${INK},${a})`; ctx.fill(); },
+ scan:(x, y, a) => { ctx.fillStyle = PAP; ctx.fillRect(x - 3.4, y - 3.4, 6.8, 6.8); ctx.strokeStyle = `rgba(${INK},${a})`; ctx.lineWidth = 1.3; ctx.strokeRect(x - 3.4, y - 3.4, 6.8, 6.8); },
+ lab:(x, y, a) => { ctx.beginPath(); ctx.moveTo(x, y - 5); ctx.lineTo(x + 5, y); ctx.lineTo(x, y + 5); ctx.lineTo(x - 5, y); ctx.closePath(); ctx.fillStyle = PAP; ctx.fill(); ctx.fillStyle = `rgba(${INK},${a})`; ctx.fill(); },
+ walk:(x, y, a) => { ctx.strokeStyle = ctx.fillStyle = `rgba(${INK},${a})`; ctx.lineWidth = 1.2; ctx.beginPath(); ctx.moveTo(x, y); ctx.lineTo(x, y - 8); ctx.stroke(); ctx.beginPath(); ctx.moveTo(x, y - 15); ctx.lineTo(x + 4.5, y - 8); ctx.lineTo(x - 4.5, y - 8); ctx.closePath(); ctx.fill(); }};
+let cardBox = null, target = null;
+function draw(el){
+ ctx.setTransform(dpr, 0, 0, dpr, 0, 0); ctx.clearRect(0, 0, W, H); ctx.lineJoin = ctx.lineCap = 'round'; placed = []; target = null;
+ const zB = Zr(ROWS), zF = ZS + .6, GT = Y(225);
+ /* floor: hour lines running back through the days */
+ const ga = reduce ? 1 : sm(0, 900, el);
+ ctx.lineWidth = 1;
+ for (let h = 3; h <= 24; h += 3) { const a = P(Xr(h, 0), 0, zF, [0, 0]), b = P(Xr(h, h <= NOW ? ROWS : 0), 0, h <= NOW ? zB : -ZS - .6, [0, 0]);
+  ctx.strokeStyle = `rgba(${INK},${(h % 6 ? .045 : .08)*ga})`; ctx.beginPath(); ctx.moveTo(a[0], a[1]); ctx.lineTo(b[0], b[1]); ctx.stroke(); }
+ /* the now plane: a pane of glass between what happened and what might */
+ const np = reduce ? 1 : ez((el - 900)/900);
+ if (np > 0) { const c = [[0, 0, zB], [0, 0, zF], [0, GT*np, zF], [0, GT*np, zB]].map(v => P(v[0], v[1], v[2], [0, 0]));
+  ctx.beginPath(); c.forEach((p, i) => i ? ctx.lineTo(p[0], p[1]) : ctx.moveTo(p[0], p[1])); ctx.closePath();
+  const gr = ctx.createLinearGradient(0, c[1][1], 0, c[2][1]); gr.addColorStop(0, `rgba(${INK},.045)`); gr.addColorStop(1, `rgba(${INK},0)`); ctx.fillStyle = gr; ctx.fill();
+  ctx.strokeStyle = `rgba(${INK},.12)`; ctx.beginPath(); ctx.moveTo(c[0][0], c[0][1]); ctx.lineTo(c[1][0], c[1][1]); ctx.stroke(); }
+ /* past rows, back to front, each one occluding the one behind */
+ const hovRow = hov && hov.t === 'row' ? hov.r : -1, hovSmp = hov && hov.t === 'smp' ? hov.k : -1;
+ for (let r = ROWS; r >= 0; r--) {
+  const R_ = ROW[r], o = DAY[R_.d], age = r ? (r - 1)/Math.max(1, ROWS - 1) : 0, z = Zr(r);
+  const rise = reduce ? 1 : ez((el - 120 - (ROWS - r)*70)/750); if (rise <= 0) continue;
+  const fo = hovRow < 0 ? 1 : hovRow === r ? 1.6 : .45, sp = R_.s, n = R_.h.length;
+  for (let i = 0; i < n; i++) { P(Xr(R_.h[i], r), Y(R_.g[i])*rise, z); sp[2*i] = q[0]; sp[2*i + 1] = q[1]; }
+  const f0 = P(Xr(HS, r), 0, z, [0, 0]), f1 = P(Xr(NOW, r), 0, z, [0, 0]);
+  lineN(sp, n); ctx.lineTo(f1[0], f1[1]); ctx.lineTo(f0[0], f0[1]); ctx.closePath(); ctx.fillStyle = PAP; ctx.fill();
+  // sleep: the small hours under the ridge, shaded
+  const wake = hourOf(o.sleep.b); if (wake > HS) { const m = Math.min(n, Math.round((wake - HS)/DT)); if (m > 1) { lineN(sp, m); const e = P(Xr(R_.h[m - 1], r), 0, z, [0, 0]); ctx.lineTo(e[0], e[1]); ctx.lineTo(f0[0], f0[1]); ctx.closePath(); ctx.fillStyle = `rgba(${INK},${(r ? mix(.07, .035, age) : .1)*Math.min(1, fo)})`; ctx.fill(); } }
+  ctx.strokeStyle = `rgba(${INK},${Math.min(1, (r ? mix(.22, .09, age) : .3)*fo)})`; ctx.beginPath(); ctx.moveTo(f0[0], f0[1]); ctx.lineTo(f1[0], f1[1]); ctx.stroke();
+  lineN(sp, n); ctx.strokeStyle = r ? `rgba(${INK},${Math.min(.95, mix(.62, .2, age)*fo)})` : `rgb(${INK})`; ctx.lineWidth = r ? (hovRow === r ? 1.8 : mix(1.25, .9, age)) : 2.3; ctx.stroke();
+  // markers: full on today, fading with age, almost gone when another day is in focus
+  const ma = (r ? mix(.7, .16, age) : 1)*sm(.85, 1, rise)*(hovRow < 0 ? 1 : hovRow === r ? 1.4 : .3);
+  if (ma > .02) { const at = t => { const h = t - R_.d*24; return h >= HS && h <= NOW ? P(Xr(h, r), Y(gH(t))*rise, z, [0, 0]) : null; };
+   o.meals.forEach(e => { const p = at(e.t); if (p) mark.meal(p[0], p[1], Math.min(1, ma), e.n === 'Snack' ? .75 : 1); });
+   o.walks.forEach(t => { const p = at(t); if (p) mark.walk(p[0], p[1], Math.min(1, ma)); });
+   const ps = at(o.scan); if (ps) mark.scan(ps[0], ps[1], Math.min(1, ma));
+   o.labs.forEach(l => { const p = at(l.t); if (p) mark.lab(p[0], p[1], Math.min(1, ma)); }); }
+  if (hovRow === r) { let bi = 0; for (let i = 0; i < n; i++) if (sp[2*i + 1] < sp[2*bi + 1]) bi = i; target = [sp[2*bi], sp[2*bi + 1]]; }
+ }
+ /* the forecast: 36 evenings converge on the reading at now, spread in depth by how strongly each responds */
+ const fp = reduce ? 1 : ez((el - 1500)/1400), upto = Math.max(2, Math.round(FN*fp)), zk = reduce ? 1 : ez((el - 1900)/1600);
+ if (el > 1500 || reduce) {
+  for (let k = 0; k < K; k++) { const a = FS[k], p = Fv.paths[k]; for (let i = 0; i < upto; i++) { P(FT[i] - NOW, Y(p[i]), ZR[k]*ZS*SP[i]*zk); a[2*i] = q[0]; a[2*i + 1] = q[1]; } }
+  for (let i = 0; i < upto; i++) { P(FT[i] - NOW, Y(Fv.med[i]), 0); MS[2*i] = q[0]; MS[2*i + 1] = q[1]; }
+  const band = () => { ctx.beginPath(); for (let i = 0; i < upto; i++) { P(FT[i] - NOW, Y(Fv.hi[i]), 0); i ? ctx.lineTo(q[0], q[1]) : ctx.moveTo(q[0], q[1]); }
+   for (let i = upto - 1; i >= 0; i--) { P(FT[i] - NOW, Y(Fv.lo[i]), 0); ctx.lineTo(q[0], q[1]); } ctx.closePath(); ctx.fillStyle = `rgba(${OR},.13)`; ctx.fill(); };
+  const dim = hovSmp >= 0 ? .45 : hovRow >= 0 ? .6 : 1;
+  ORD.forEach((k, j) => {
+   if (j && j % 2 === 0) { const a = FS[ORD[j - 2]], b = FS[k]; ctx.beginPath(); ctx.moveTo(a[0], a[1]); for (let i = 1; i < upto; i++) ctx.lineTo(a[2*i], a[2*i + 1]);
+    for (let i = upto - 1; i >= 0; i--) ctx.lineTo(b[2*i], b[2*i + 1]); ctx.closePath(); ctx.fillStyle = `rgba(${OR},${.028*dim})`; ctx.fill(); }
+   if (j === K >> 1) { band(); lineN(MS, upto); ctx.strokeStyle = `rgba(${OR},${hovSmp >= 0 ? .55 : 1})`; ctx.lineWidth = 2.4; ctx.stroke(); }
+   lineN(FS[k], upto); ctx.strokeStyle = `rgba(${OR},${k === hovSmp ? 1 : (.16 + .12*(ZR[k] + 1)/2)*dim})`; ctx.lineWidth = k === hovSmp ? 2 : 1; ctx.stroke();
+  });
+  if (hovSmp >= 0) { const a = FS[hovSmp]; let bi = 0; for (let i = 0; i < upto; i++) if (a[2*i + 1] < a[2*bi + 1]) bi = i; target = [a[2*bi], a[2*bi + 1]]; }
+  /* dinner, peak, and the end of the day named on the drawing */
+  if (fp > .98) {
+   const di = Math.min(FN - 1, Math.round((mtime - NOW)/DT)), dp = [MS[2*di], MS[2*di + 1]];
+   ctx.beginPath(); ctx.arc(dp[0], dp[1], 4.2, 0, 7); ctx.fillStyle = PAP; ctx.fill(); ctx.strokeStyle = `rgb(${OR})`; ctx.lineWidth = 1.6; ctx.stroke();
+   const pi = Math.round((F.pt - NOW)/DT), pp = [MS[2*pi], MS[2*pi + 1]], la = reduce ? 1 : sm(3000, 3500, el);
+   ctx.strokeStyle = `rgba(${INK},${.45*la})`; ctx.lineWidth = 1; ctx.beginPath(); ctx.moveTo(pp[0], pp[1] - 6); ctx.lineTo(pp[0], pp[1] - 30); ctx.stroke();
+   txt(`Peak ${Math.round(F.pk)} · ${hm(F.pt)}`, pp[0], pp[1] - 40, {al:'center', w:500, a:la});
+   txt(`${FOODS[food].n} · ${hm(mtime)}`, dp[0] - 10, dp[1] + 18, {al:'right', c:MUTE, a:la});
+   const fe = FS[ORD[K - 1]]; if (!mobile) txt(mobile ? `${K} futures` : `${K} possible evenings`, fe[2*FN - 2] + 10, fe[2*FN - 1], {c:MUTE, a:la});
+  }
+ }
+ /* now */
+ if (np > 0) { const nf = P(0, 0, 0, [0, 0]), nw = P(0, Y(gNow), 0, [0, 0]);
+  ctx.strokeStyle = `rgba(${INK},${.8*np})`; ctx.lineWidth = 1; ctx.beginPath(); ctx.moveTo(nf[0], nf[1]); ctx.lineTo(nw[0], mix(nf[1], nw[1], np)); ctx.stroke();
+  ctx.beginPath(); ctx.arc(nw[0], nw[1], 4.6, 0, 7); ctx.fillStyle = `rgba(${OR},${np})`; ctx.fill(); ctx.strokeStyle = PAP; ctx.lineWidth = 2; ctx.stroke();
+  const pu = (el % 2600)/2600; if (!reduce) { ctx.beginPath(); ctx.arc(nw[0], nw[1], 5 + 13*ez(pu), 0, 7); ctx.strokeStyle = `rgba(${OR},${.5*(1 - pu)*np})`; ctx.lineWidth = 1; ctx.stroke(); }
+  P(0, 0, zF); txt(`Now · ${hm(NOW)}`, q[0], q[1] + 16, {al:'center', w:500, a:np}); }
+ /* hour axis along the front edge */
+ const la = reduce ? 1 : sm(1200, 1800, el);
+ for (let h = 6; h <= 24; h += mobile ? 6 : 3) { if (Math.abs(h - NOW) < 1.4) continue; const z = h < NOW ? .5 : zF; P(Xr(h, 0), 0, z); txt(String(h % 24 ? h : 24).padStart(2, '0') + ':00', q[0], q[1] + 16, {al:'center', c:MUTE, a:la}); }
+ /* day names at each ridge's start */
+ for (let r = 0; r <= ROWS; r++) { const R_ = ROW[r]; P(Xr(HS, r), Y(R_.g[0]), Zr(r)); const age = r ? (r - 1)/Math.max(1, ROWS - 1) : 0;
+  txt(r ? dayName(R_.d) : 'Today', q[0] - 10, q[1], {al:'right', w: r ? 400 : 500, c: r ? MUTE : `rgb(${INK})`, a: la*(hovRow === r || !r ? 1 : mix(1, .45, age))}); }
+ /* leader from the card to whatever it is describing */
+ if (target && cardBox && !mobile) { const x = cardBox[2], y = cardBox[1] + 22, a = Math.atan2(target[1] - y, target[0] - x);
+  ctx.strokeStyle = `rgba(${INK},.45)`; ctx.lineWidth = 1; ctx.setLineDash([2, 3]); ctx.beginPath(); ctx.moveTo(x + 4, y); ctx.lineTo(target[0] - 7*Math.cos(a), target[1] - 7*Math.sin(a)); ctx.stroke(); ctx.setLineDash([]);
+  ctx.beginPath(); ctx.arc(target[0], target[1], 6, 0, 7); ctx.strokeStyle = hov.t === 'smp' ? `rgb(${OR})` : `rgb(${INK})`; ctx.stroke(); }
+}
+
+/* ============ info card ============ */
+const DOT = '<svg width="12" height="12" viewBox="0 0 12 12" aria-hidden="true">', IC = {
+ meal: DOT + '<circle cx="6" cy="6" r="3.2" fill="#0D0D0C"/></svg>',
+ walk: DOT + '<path d="M6 0 10 6H2Z" fill="#0D0D0C"/><path d="M6 6v6" stroke="#0D0D0C" stroke-width="1.2"/></svg>',
+ sleep: DOT + '<path d="M8.5 1.5A4.8 4.8 0 1 0 10.5 8 4 4 0 0 1 8.5 1.5Z" fill="#0D0D0C" opacity=".75"/></svg>',
+ scan: DOT + '<rect x="2.5" y="2.5" width="7" height="7" fill="none" stroke="#0D0D0C" stroke-width="1.3"/></svg>',
+ lab: DOT + '<path d="M6 1 11 6 6 11 1 6Z" fill="#0D0D0C"/></svg>',
+ fut: DOT + '<path d="M1 9c3 0 3-6 5-6s2 6 5 6" fill="none" stroke="#FF5B1F" stroke-width="1.5"/></svg>'};
+function card(){
+ let h;
+ if (hov && hov.t === 'smp') { const p = Fv.paths[hov.k]; let pk = 0, pt = 0, over = 0; for (let i = 0; i < FN; i++) { if (FT[i] > mtime - .2 && p[i] > pk) { pk = p[i]; pt = FT[i]; } if (p[i] > 140) over++; }
+  const j = ORD.indexOf(hov.k), pct = Math.round(j/(K - 1)*100);
+  h = `<div class="t mono"><b>One possible evening</b><span>#${j + 1} of ${K}</span></div>
+   <div class="st"><div><strong>${Math.round(pk)}</strong><span class="mono">peak · ${hm(pt)}</span></div><div><strong>${Math.round(over*DT*60)}′</strong><span class="mono">above 140</span></div></div>
+   <ul><li>${IC.fut}<span>${pct < 34 ? 'A gentle response' : pct > 66 ? 'A strong response' : 'A typical response'}</span><span>${pct}th pct</span></li>
+   <li>${IC.meal}<span>${FOODS[food].n}</span><span>${hm(mtime + SMP[hov.k].jt)}</span></li>
+   ${SMP[hov.k].sn ? `<li>${IC.meal}<span>Afternoon snack</span><span>${hm(SMP[hov.k].sn.t)}</span></li>` : ''}</ul>`;
+ } else { const r = hov && hov.t === 'row' ? hov.r : 0, d = ROW[r].d, o = DAY[d], ev = [];
+  ev.push([o.sleep.a, IC.sleep, 'Sleep', hm(o.sleep.a) + '–' + hm(o.sleep.b)], [o.scan, IC.scan, 'Face scan', hm(o.scan)]);
+  o.meals.forEach(e => ev.push([e.t, IC.meal, e.n + (e.fk ? ' · ' + FOODS[e.fk].n : ''), hm(e.t)]));
+  o.walks.forEach(t => ev.push([t, IC.walk, 'Walk, 12 min', hm(t)])); o.labs.forEach(l => ev.push([l.t, IC.lab, 'Lab · ' + l.n, hm(l.t)]));
+  ev.sort((a, b) => a[0] - b[0]);
+  h = `<div class="t mono"><b>${d === 0 ? 'Today · so far' : dayName(d)}</b><span>${d === 0 ? 'measured' : 'hover a ridge'}</span></div>
+   <div class="st"><div><strong>${Math.round(o.tir*100)}%</strong><span class="mono">in range</span></div><div><strong>${Math.round(o.pk)}</strong><span class="mono">peak · ${hm(o.pt)}</span></div></div>
+   <ul>${ev.map(e => `<li>${e[1]}<span>${e[2]}</span><span>${e[3]}</span></li>`).join('')}</ul>`; }
+ cardEl.classList.toggle('on', !!hov); cardEl.classList.add('sw'); requestAnimationFrame(() => { cardEl.innerHTML = h; cardEl.classList.remove('sw'); measureCard(); });
+}
+function measureCard(){ const a = cardEl.getBoundingClientRect(), b = cv.getBoundingClientRect(); cardBox = [a.left - b.left, a.top - b.top, a.right - b.left, a.bottom - b.top]; }
+
+/* ============ readout + controls ============ */
+const $ = id => document.getElementById(id);
+function readout(){
+ $('tir').textContent = Math.round(F.tir*100) + '%';
+ const dpk = Math.round(F.pk - USUAL.pk);
+ $('pk').innerHTML = `${Math.round(F.pk)} mg/dL · ${hm(F.pt)}${food !== 'usual' || mtime !== 19.5 ? `<em>${dpk >= 0 ? '+' : '−'}${Math.abs(dpk)} vs usual</em>` : ''}`;
+ $('hi').textContent = F.over === 0 ? 'Unlikely' : `${F.over} of ${K} futures`;
+ $('back').textContent = F.back ? hm(F.back) : F.pk <= 140 ? 'Stays under' : 'After midnight';
+ $('rdFood').textContent = FOODS[food].n;
+ $('live').textContent = `${FOODS[food].n} at ${hm(mtime)}: peak ${Math.round(F.pk)} milligrams per decilitre, ${Math.round(F.tir*100)} percent in range.`;
+}
+const foodsEl = $('foods'), keys = Object.keys(FOODS);
+foodsEl.innerHTML = keys.map(k => `<button class="chip" type="button" role="radio" aria-checked="${k === food}" data-k="${k}" title="${FOODS[k].n}" tabindex="${k === food ? 0 : -1}">${I(FOODS[k].i)}<span class="l">${FOODS[k].n}</span></button>`).join('');
+function pick(k, focus){ if (k === food) return; food = k; foodsEl.querySelectorAll('.chip').forEach(b => { const on = b.dataset.k === k; b.setAttribute('aria-checked', on); b.tabIndex = on ? 0 : -1; if (on && focus) b.focus(); });
+ setForecast(); nudge(1); if (!hov) card(); }
+foodsEl.addEventListener('click', e => { const b = e.target.closest('.chip'); if (b) pick(b.dataset.k); });
+foodsEl.addEventListener('keydown', e => { const d = {ArrowRight:1, ArrowDown:1, ArrowLeft:-1, ArrowUp:-1}[e.key]; if (!d) return; e.preventDefault(); pick(keys[(keys.indexOf(food) + d + keys.length) % keys.length], true); });
+const tIn = $('time'), tOut = $('tOut'); let tDeb = 0;
+tIn.addEventListener('input', () => { mtime = tIn.value/60; tOut.textContent = hm(mtime); tIn.setAttribute('aria-valuetext', hm(mtime));
+ clearTimeout(tDeb); tDeb = setTimeout(() => { setForecast(); nudge(.5); }, 30); });
+
+/* ============ camera: springs, parallax, a nudge on every change ============ */
+const cam = {yaw:CAM0.yaw - (reduce ? 0 : .32), pitch:CAM0.pitch + (reduce ? 0 : .12), dist:CAM0.dist + (reduce ? 0 : 8), tz:CAM0.tz}, vel = {yaw:0, pitch:0, dist:0, tz:0};
+let mx = 0, my = 0, nudgeA = 0, nudgeT = 0, scr = 0;
+function nudge(a){ if (reduce) return; nudgeA = a; nudgeT = performance.now(); vel.yaw += .006*a; }
+const onPt = e => {
+ const b = cv.getBoundingClientRect(), x = e.clientX - b.left, y = e.clientY - b.top; mx = x/W*2 - 1; my = y/H*2 - 1; wake();
+ if (e.target.closest('.dock,.read,.copy,.card')) return setHov(null);
+ let best = null, bd = mobile ? 26 : 18;
+ const scan = (a, n, cand) => { for (let i = 0; i < n; i += 2) { const d = Math.abs(a[2*i] - x) + Math.abs(a[2*i + 1] - y); if (d < bd) { bd = d; best = cand; } } };
+ for (let r = 0; r <= ROWS; r++) scan(ROW[r].s, ROW[r].h.length, {t:'row', r});
+ if (Fv) for (let k = 0; k < K; k++) scan(FS[k], FN, {t:'smp', k});
+ setHov(best);
+};
+hero.addEventListener('pointermove', onPt); hero.addEventListener('pointerdown', onPt);
+hero.addEventListener('pointerleave', e => { mx = my = 0; if (e.pointerType !== 'touch') setHov(null); });
+function setHov(h){ const key = h ? h.t + (h.r ?? h.k) : ''; if (key === hovKey) return; hovKey = key; hov = h; card(); wake(); }
+addEventListener('scroll', wake, {passive:true});
+
+/* ============ loop: runs only while the hero is on screen ============ */
+let t0 = performance.now(), running = false, visible = true, last = 0;
+new IntersectionObserver(es => { visible = es[0].isIntersecting; wake(); }).observe(hero);
+function wake(){ if (!running && visible) { running = true; last = performance.now(); requestAnimationFrame(frame); } }
+function frame(now){
+ const el = reduce ? 1e9 : now - t0, dt = Math.min(50, now - last)/16.67; last = now;
+ stepMorph(now);
+ const sc = Math.min(1, Math.max(0, scrollY/Math.max(1, hero.offsetHeight*.7)));
+ scr += (sc - scr)*.12;
+ const nd = nudgeA*Math.exp(-(now - nudgeT)/900)*Math.sin(Math.min(Math.PI, (now - nudgeT)/420));
+ const idle = reduce ? 0 : Math.sin(now/5200)*.018;
+ const focusZ = hov && hov.t === 'row' ? Zr(hov.r) : hov && hov.t === 'smp' ? ZR[hov.k]*ZS*.6 : CAM0.tz;
+ const tgt = {yaw: CAM0.yaw + mx*.07 + idle + nd*.07, pitch: CAM0.pitch - my*.04 + scr*.1 - nd*.02, dist: CAM0.dist - nd*2.2 - (hov ? 1 : 0), tz: mix(CAM0.tz, focusZ, .22)};
+ let moving = false;
+ for (const k in cam) { if (reduce) { cam[k] = tgt[k]; continue; } vel[k] += (tgt[k] - cam[k])*.035*dt; vel[k] *= Math.pow(.8, dt); cam[k] += vel[k]*dt; if (Math.abs(vel[k]) > 1e-5 || Math.abs(tgt[k] - cam[k]) > 1e-4) moving = true; }
+ setCam(cam.yaw, cam.pitch, cam.dist, cam.tz);
+ draw(el);
+ if (visible && !document.hidden && (!reduce || moving || morph < 1)) requestAnimationFrame(frame); else running = false;
+}
+document.addEventListener('visibilitychange', wake);
+setForecast(); Fv = cloneF(F); morph = 1;
+layout(); card();
+new ResizeObserver(() => { layout(); measureCard(); wake(); }).observe(cv);
+document.fonts && document.fonts.ready.then(() => { measureCard(); wake(); });
+wake();
+}
+</script>
+</body>
+</html>
